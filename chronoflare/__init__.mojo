@@ -1,307 +1,304 @@
-from builtin.string_literal import get_string_literal
-from math import gcd
+from std.math import gcd
 
-alias NanoSeconds = Time[Ratio.Nano, _]
-alias MicroSeconds = Time[Ratio.Micro, _]
-alias Milliseconds = Time[Ratio.Milli, _]
-alias Seconds = Time[Ratio.Base, _]
-alias Minutes = Time[Ratio[60, suffix="min"](), _]
-alias Hours = Time[Ratio[3600, suffix="h"](), _]
-alias Days = Time[Ratio[86400, suffix="d"](), _]
-alias Weeks = Time[Ratio[604800, suffix="weeks"](), _]
-alias Months = Time[Ratio[2629746, suffix="months"](), _]
-alias Years = Time[Ratio[31557600, suffix="y"](), _]
+comptime NanoSeconds[dtype: DType = DType.int] = Time[Ratio.Nano, dtype]
+comptime MicroSeconds[dtype: DType = DType.int] = Time[Ratio.Micro, dtype]
+comptime Milliseconds[dtype: DType = DType.int] = Time[Ratio.Milli, dtype]
+comptime Seconds[dtype: DType = DType.int] = Time[Ratio.Base, dtype]
+comptime Minutes[dtype: DType = DType.int] = Time[
+    Ratio[60, suffix="min"](), dtype
+]
+comptime Hours[dtype: DType = DType.int] = Time[
+    Ratio[3600, suffix="h"](), dtype
+]
+comptime Days[dtype: DType = DType.int] = Time[
+    Ratio[86400, suffix="d"](), dtype
+]
+comptime Weeks[dtype: DType = DType.int] = Time[
+    Ratio[604800, suffix="weeks"](), dtype
+]
+comptime Months[dtype: DType = DType.int] = Time[
+    Ratio[2629746, suffix="months"](), dtype
+]
+comptime Years[dtype: DType = DType.int] = Time[
+    Ratio[31557600, suffix="y"](), dtype
+]
 
 
-fn _implicit_conversion_check[L: Ratio, R: Ratio]():
-    constrained[
-        L <= R,
-        (
-            "Cannot implicitly convert lower timeframe duration to higher"
-            " timeframe"
-        ),
-    ]()
+def _implicit_conversion_check[L: Ratio, R: Ratio]():
+    comptime assert (
+        L <= R
+    ), "Cannot implicitly convert lower timeframe duration to higher timeframe"
 
 
-@value
-@register_passable("trivial")
-struct Time[R: Ratio, DT: DType = DType.index](
-    EqualityComparableCollectionElement, Stringable, Absable, Roundable
+struct Time[R: Ratio, DT: DType = DType.int](
+    Absable, Equatable, Roundable, TrivialRegisterPassable, Writable
 ):
-    alias Repr = Scalar[DT]
+    comptime Repr = Scalar[Self.DT]
     var _value: Self.Repr
 
-    @staticmethod
-    fn max() -> Self:
-        return Self(Self.Repr.MAX_FINITE)
-
-    @staticmethod
-    fn min() -> Self:
-        return Self(Self.Repr.MIN_FINITE)
-
-    @staticmethod
-    fn zero() -> Self:
-        return Self(0)
-
-    @always_inline
-    fn __init__(out self, v: Self.Repr):
+    @always_inline("builtin")
+    def __init__(out self, v: Self.Repr):
         self._value = v
 
-    @implicit
-    fn __init__[OR: Ratio, //](out self, other: Time[OR, DT]):
-        _implicit_conversion_check[R, OR]()
-        self = other.cast[R = Self.R]()
+    @staticmethod
+    def max() -> Self:
+        return Self(Self.Repr.max_finite)
 
-    @always_inline
-    fn __eq__(self, other: Self) -> Bool:
+    @staticmethod
+    def min() -> Self:
+        return Self(Self.Repr.min_finite)
+
+    @staticmethod
+    def zero() -> Self:
+        return Self(0)
+
+    @implicit
+    def __init__[OR: Ratio, //](out self, other: Time[OR, Self.DT]):
+        _implicit_conversion_check[Self.R, OR]()
+        self = other.cast[To=Self.R]()
+
+    @always_inline("builtin")
+    def __eq__(self, other: Self) -> Bool:
         return self._value == other._value
 
-    @always_inline
-    fn __ne__(self, other: Self) -> Bool:
+    @always_inline("builtin")
+    def __ne__(self, other: Self) -> Bool:
         return self._value != other._value
 
-    @always_inline
-    fn __gt__(self, other: Self) -> Bool:
+    @always_inline("builtin")
+    def __gt__(self, other: Self) -> Bool:
         return self._value > other._value
 
-    @always_inline
-    fn __lt__(self, other: Self) -> Bool:
+    @always_inline("builtin")
+    def __lt__(self, other: Self) -> Bool:
         return self._value < other._value
 
-    @always_inline
-    fn __ge__(self, other: Self) -> Bool:
+    @always_inline("builtin")
+    def __ge__(self, other: Self) -> Bool:
         return self._value >= other._value
 
-    @always_inline
-    fn __le__(self, other: Self) -> Bool:
+    @always_inline("builtin")
+    def __le__(self, other: Self) -> Bool:
         return self._value <= other._value
 
-    @always_inline
-    fn __sub__[
+    @inline(.always)
+    def __sub__[
         OR: Ratio, //
     ](
         self,
-        other: Time[OR, DT],
+        other: Time[OR, Self.DT],
         out res: Time[
-            ((B[R < OR]() * R) | (B[~(R < OR)]() * OR)).with_suffix[
-                R.suffix if R < OR else OR.suffix
-            ](),
-            DT,
+            (
+                (B[Self.R < OR]() * Self.R) | (B[~(Self.R < OR)]() * OR)
+            ).with_suffix[Self.R.suffix if Self.R < OR else OR.suffix](),
+            Self.DT,
         ],
     ):
-        @parameter
-        if R < OR:
-            return __type_of(res)(self._value - other.cast[R=R]()._value)
+        comptime if Self.R < OR:
+            return type_of(res)(self._value - other.cast[To=Self.R]()._value)
         else:
-            return __type_of(res)(self.cast[R=OR]()._value - other._value)
+            return type_of(res)(self.cast[To=OR]()._value - other._value)
 
-    @always_inline
-    fn __isub__[OR: Ratio](mut self, other: Time[OR, DT]):
-        _implicit_conversion_check[R, OR]()
-        self._value -= other.cast[R=R]()._value
+    @inline(.always)
+    def __isub__[OR: Ratio](mut self, other: Time[OR, Self.DT]):
+        _implicit_conversion_check[Self.R, OR]()
+        self._value -= other.cast[To=Self.R]()._value
 
-    @always_inline
-    fn __add__[
+    @inline(.always)
+    def __add__[
         OR: Ratio, //
     ](
         self,
-        other: Time[OR, DT],
+        other: Time[OR, Self.DT],
         out res: Time[
-            ((B[R < OR]() * R) | (B[~(R < OR)]() * OR)).with_suffix[
-                R.suffix if R < OR else OR.suffix
-            ](),
-            DT,
+            (
+                (B[Self.R < OR]() * Self.R) | (B[~(Self.R < OR)]() * OR)
+            ).with_suffix[Self.R.suffix if Self.R < OR else OR.suffix](),
+            Self.DT,
         ],
     ):
-        @parameter
-        if R < OR:
-            return __type_of(res)(self._value + other.cast[R=R]()._value)
+        comptime if Self.R < OR:
+            return type_of(res)(self._value + other.cast[To=Self.R]()._value)
         else:
-            return __type_of(res)(self.cast[R=OR]()._value + other._value)
+            return type_of(res)(self.cast[To=OR]()._value + other._value)
 
-    @always_inline
-    fn __iadd__[OR: Ratio](mut self, other: Time[OR, DT]):
-        _implicit_conversion_check[R, OR]()
-        self._value += other.cast[R=R]()._value
+    @inline(.always)
+    def __iadd__[OR: Ratio](mut self, other: Time[OR, Self.DT]):
+        _implicit_conversion_check[Self.R, OR]()
+        self._value += other.cast[To=Self.R]()._value
 
-    @always_inline
-    fn __mul__(self, other: Self.Repr) -> Self:
+    @always_inline("builtin")
+    def __mul__(self, other: Self.Repr) -> Self:
         return Self(self._value * other)
 
-    @always_inline
-    fn __rmul__(self, other: Self.Repr) -> Self:
+    @always_inline("builtin")
+    def __rmul__(self, other: Self.Repr) -> Self:
         return self * other
 
-    @always_inline
-    fn __imul__(mut self, other: Self.Repr):
+    @inline(.always)
+    def __imul__(mut self, other: Self.Repr):
         self._value *= other
 
-    @always_inline
-    fn __truediv__(self, other: Self.Repr) -> Self:
-        @parameter
-        if DT.is_integral():
+    @inline(.always)
+    def __truediv__(self, other: Self.Repr) -> Self:
+        comptime if Self.DT.is_integral():
             return Self(self._value // other)
         else:
             return Self(self._value / other)
 
-    @always_inline
-    fn __itruediv__(mut self, other: Self.Repr):
-        @parameter
-        if DT.is_integral():
+    @inline(.always)
+    def __itruediv__(mut self, other: Self.Repr):
+        comptime if Self.DT.is_integral():
             self._value //= other
         else:
             self._value /= other
 
-    @always_inline
-    fn __mod__(self, other: Self.Repr) -> Self:
+    @inline(.always)
+    def __mod__(self, other: Self.Repr) -> Self:
         return Self(self._value % other)
 
-    @always_inline
-    fn __imod__(mut self, other: Self.Repr):
+    @inline(.always)
+    def __imod__(mut self, other: Self.Repr):
         self._value %= other
 
-    @always_inline
-    fn __abs__(self) -> Self:
+    @inline(.always)
+    def __abs__(self) -> Self:
         return Self(abs(self._value))
 
-    @always_inline
-    fn __round__(self) -> Self:
+    @inline(.always)
+    def __round__(self) -> Self:
         return Self(round(self._value))
 
-    @always_inline
-    fn __round__(self, ndigits: Int) -> Self:
+    @inline(.always)
+    def __round__(self, ndigits: Int) -> Self:
         return Self(round(self._value, ndigits))
 
-    @always_inline
-    fn count(self) -> Self.Repr:
+    @always_inline("builtin")
+    def count(self) -> Self.Repr:
         return self._value
 
-    @always_inline
-    fn __str__(self) -> String:
-        return String.write(self)
+    @inline(.always)
+    def cast[To: Ratio](self) -> Time[To, Self.DT]:
+        comptime if To == Self.R:
+            return Time[To, Self.DT](self.count())
+        else:
+            return Time[To, Self.DT]((Self.R / To) * self.count())
 
-    @always_inline
-    fn cast[R: Ratio](self) -> Time[R, DT]:
-        @parameter
-        if R == Self.R:
-            return Time[R, DT](self.count())
-
-        return Time[R, DT]((Self.R / R) * self.count())
-
-    @always_inline
-    fn write_to[W: Writer](self, mut writer: W):
+    def write_to(self, mut writer: Some[Writer]):
         writer.write(self.count())
 
-        @parameter
-        if R.suffix:
-            writer.write(R.suffix)
+        comptime if Self.R.suffix:
+            writer.write(Self.R.suffix)
         else:
-            writer.write("(" + get_string_literal[String(R)]() + ")s")
+            writer.write(t"({Self.R})s")
+
+    def write_repr_to(self, mut writer: Some[Writer]):
+        self.write_to(writer)
 
 
-@value
-struct B[b: Bool]:
-    alias M = UInt(b)
+struct B[b: Bool](TrivialRegisterPassable):
+    comptime M = UInt(Self.b)
 
-    fn __mul__[
-        N: UInt, D: UInt, S: StringLiteral
+    @always_inline("builtin")
+    def __init__(out self):
+        pass
+
+    def __mul__[
+        N: UInt, D: UInt, S: StaticString
     ](self, other: Ratio[N, D, S], out res: Ratio[N * Self.M, D * Self.M, S]):
-        return __type_of(res)()
+        return type_of(res)()
 
 
-@value
-@register_passable("trivial")
-struct Ratio[N: UInt, D: UInt = 1, suffix: StringLiteral = ""](
-    Stringable, Writable
+struct Ratio[N: UInt, D: UInt = 1, suffix: StaticString = ""](
+    TrivialRegisterPassable, Writable
 ):
-    alias Nano = Ratio[1, 1000000000, "ns"]()
-    alias Micro = Ratio[1, 1000000, "µs"]()
-    alias Milli = Ratio[1, 1000, "ms"]()
-    alias Centi = Ratio[1, 100, "cs"]()
-    alias Deci = Ratio[1, 10, "ds"]()
-    alias Null = Ratio[0, 0]()
-    alias Base = Ratio[1, suffix="s"]()
-    alias Deca = Ratio[10, 1, "das"]()
-    alias Hecto = Ratio[100, 1, "hs"]()
-    alias Kilo = Ratio[1000, 1, "ks"]()
-    alias Mega = Ratio[1000000000, 1, "Ms"]()
-    alias Giga = Ratio[1000000, 1, "Gs"]()
+    comptime Nano = Ratio[1, 1000000000, "ns"]()
+    comptime Micro = Ratio[1, 1000000, "µs"]()
+    comptime Milli = Ratio[1, 1000, "ms"]()
+    comptime Centi = Ratio[1, 100, "cs"]()
+    comptime Deci = Ratio[1, 10, "ds"]()
+    comptime Null = Ratio[0, 0]()
+    comptime Base = Ratio[1, 1, "s"]()
+    comptime Deca = Ratio[10, 1, "das"]()
+    comptime Hecto = Ratio[100, 1, "hs"]()
+    comptime Kilo = Ratio[1000, 1, "ks"]()
+    comptime Mega = Ratio[1000000, 1, "Ms"]()
+    comptime Giga = Ratio[1000000000, 1, "Gs"]()
 
-    alias _GCD = gcd(N, D)
+    comptime _GCD = UInt(gcd(Int(Self.N), Int(Self.D)))
 
-    @always_inline
-    fn __eq__(self, other: Ratio) -> Bool:
-        return N == other.N and D == other.D
+    @always_inline("builtin")
+    def __init__(out self):
+        pass
 
-    @always_inline
-    fn __ne__(self, other: Ratio) -> Bool:
+    @always_inline("builtin")
+    def __eq__(self, other: Ratio) -> Bool:
+        return Self.N == other.N and Self.D == other.D
+
+    @always_inline("builtin")
+    def __ne__(self, other: Ratio) -> Bool:
         return not self == other
 
-    @always_inline
-    fn __gt__(self, other: Ratio) -> Bool:
-        return N * other.D > D * other.N
+    @always_inline("builtin")
+    def __gt__(self, other: Ratio) -> Bool:
+        return Self.N * other.D > Self.D * other.N
 
-    @always_inline
-    fn __lt__(self, other: Ratio) -> Bool:
-        return N * other.D < D * other.N
+    @always_inline("builtin")
+    def __lt__(self, other: Ratio) -> Bool:
+        return Self.N * other.D < Self.D * other.N
 
-    @always_inline
-    fn __ge__(self, other: Ratio) -> Bool:
-        return N * other.D >= D * other.N
+    @always_inline("builtin")
+    def __ge__(self, other: Ratio) -> Bool:
+        return Self.N * other.D >= Self.D * other.N
 
-    @always_inline
-    fn __le__(self, other: Ratio) -> Bool:
-        return N * other.D <= D * other.N
+    @always_inline("builtin")
+    def __le__(self, other: Ratio) -> Bool:
+        return Self.N * other.D <= Self.D * other.N
 
-    @always_inline
-    fn __mul__(
+    @always_inline("builtin")
+    def __mul__(
         self,
         other: Ratio,
-        out res: Ratio[(Self.N * other.N), (Self.D * other.D), suffix],
+        out res: Ratio[Self.N * other.N, Self.D * other.D, Self.suffix],
     ):
-        return __type_of(res)()
+        return type_of(res)()
 
-    @always_inline
-    fn __or__(
-        self, other: Ratio, out res: Ratio[N | other.N, D | other.D, suffix]
-    ):
-        return __type_of(res)()
-
-    @always_inline
-    fn __truediv__(
+    @always_inline("builtin")
+    def __or__(
         self,
         other: Ratio,
-        out res: Ratio[(Self.N * other.D), (Self.D * other.N), suffix],
+        out res: Ratio[Self.N | other.N, Self.D | other.D, Self.suffix],
     ):
-        return __type_of(res)()
+        return type_of(res)()
 
-    @always_inline
-    fn __mul__[DT: DType](self, other: Scalar[DT]) -> Scalar[DT]:
-        @parameter
-        if DT.is_integral():
-            return (other * N) // D
+    @always_inline("builtin")
+    def __truediv__(
+        self,
+        other: Ratio,
+        out res: Ratio[Self.N * other.D, Self.D * other.N, Self.suffix],
+    ):
+        return type_of(res)()
+
+    @inline(.always)
+    def __mul__[DT: DType](self, other: Scalar[DT]) -> Scalar[DT]:
+        comptime if DT.is_integral():
+            return (other * Scalar[DT](Self.N)) // Scalar[DT](Self.D)
         else:
-            return (other * N) / D
+            return (other * Scalar[DT](Self.N)) / Scalar[DT](Self.D)
 
-    @always_inline
-    fn write_to[W: Writer](self, mut writer: W):
-        writer.write(N, "/", D)
+    def write_to(self, mut writer: Some[Writer]):
+        writer.write(Self.N, "/", Self.D)
 
-    @always_inline
-    fn __str__(self) -> String:
-        return String.write(self)
+    def write_repr_to(self, mut writer: Some[Writer]):
+        writer.write("(", Self.N, "/", Self.D, ")", Self.suffix)
 
-    @always_inline
-    fn __repr__(self) -> String:
-        return String.write("(", N, "/", D, ")", suffix)
+    @always_inline("builtin")
+    def with_suffix[s: StaticString](self, out res: Ratio[Self.N, Self.D, s]):
+        return type_of(res)()
 
-    @always_inline
-    fn with_suffix[s: StringLiteral](self, out res: Ratio[Self.N, Self.D, s]):
-        return __type_of(res)()
-
-    @always_inline
-    fn simplify(
+    @always_inline("builtin")
+    def simplify(
         self,
-        out res: Ratio[Self.N // Self._GCD, Self.D // Self._GCD, suffix],
+        out res: Ratio[Self.N // Self._GCD, Self.D // Self._GCD, Self.suffix],
     ):
-        return __type_of(res)()
+        return type_of(res)()
