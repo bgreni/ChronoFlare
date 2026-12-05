@@ -30,6 +30,14 @@ def _implicit_conversion_check[L: Ratio, R: Ratio]():
     ), "Cannot implicitly convert lower timeframe duration to higher timeframe"
 
 
+comptime _finer_ratio[A: Ratio, B: Ratio] = Ratio[
+    A.N if A < B else B.N,
+    A.D if A < B else B.D,
+    A.suffix if A < B else B.suffix,
+]()
+"""The smaller of two ratios, keeping its suffix. On a tie, picks `B`."""
+
+
 struct Time[R: Ratio, DT: DType = DType.int](
     Absable, Equatable, Roundable, TrivialRegisterPassable, Writable
 ):
@@ -84,20 +92,14 @@ struct Time[R: Ratio, DT: DType = DType.int](
     @inline(.always)
     def __sub__[
         OR: Ratio, //
-    ](
-        self,
-        other: Time[OR, Self.DT],
-        out res: Time[
-            (
-                (B[Self.R < OR]() * Self.R) | (B[~(Self.R < OR)]() * OR)
-            ).with_suffix[Self.R.suffix if Self.R < OR else OR.suffix](),
-            Self.DT,
-        ],
-    ):
-        comptime if Self.R < OR:
-            return type_of(res)(self._value - other.cast[To=Self.R]()._value)
-        else:
-            return type_of(res)(self.cast[To=OR]()._value - other._value)
+    ](self, other: Time[OR, Self.DT]) -> Time[
+        _finer_ratio[Self.R, OR], Self.DT
+    ]:
+        """Converts both operands to the finer of the two units first."""
+        comptime Unit = _finer_ratio[Self.R, OR]
+        return Time[Unit, Self.DT](
+            self.cast[To=Unit]().count() - other.cast[To=Unit]().count()
+        )
 
     @inline(.always)
     def __isub__[OR: Ratio](mut self, other: Time[OR, Self.DT]):
@@ -107,20 +109,14 @@ struct Time[R: Ratio, DT: DType = DType.int](
     @inline(.always)
     def __add__[
         OR: Ratio, //
-    ](
-        self,
-        other: Time[OR, Self.DT],
-        out res: Time[
-            (
-                (B[Self.R < OR]() * Self.R) | (B[~(Self.R < OR)]() * OR)
-            ).with_suffix[Self.R.suffix if Self.R < OR else OR.suffix](),
-            Self.DT,
-        ],
-    ):
-        comptime if Self.R < OR:
-            return type_of(res)(self._value + other.cast[To=Self.R]()._value)
-        else:
-            return type_of(res)(self.cast[To=OR]()._value + other._value)
+    ](self, other: Time[OR, Self.DT]) -> Time[
+        _finer_ratio[Self.R, OR], Self.DT
+    ]:
+        """Converts both operands to the finer of the two units first."""
+        comptime Unit = _finer_ratio[Self.R, OR]
+        return Time[Unit, Self.DT](
+            self.cast[To=Unit]().count() + other.cast[To=Unit]().count()
+        )
 
     @inline(.always)
     def __iadd__[OR: Ratio](mut self, other: Time[OR, Self.DT]):
@@ -196,19 +192,6 @@ struct Time[R: Ratio, DT: DType = DType.int](
         self.write_to(writer)
 
 
-struct B[b: Bool](TrivialRegisterPassable):
-    comptime M = UInt(Self.b)
-
-    @always_inline("builtin")
-    def __init__(out self):
-        pass
-
-    def __mul__[
-        N: UInt, D: UInt, S: StaticString
-    ](self, other: Ratio[N, D, S], out res: Ratio[N * Self.M, D * Self.M, S]):
-        return type_of(res)()
-
-
 struct Ratio[N: UInt, D: UInt = 1, suffix: StaticString = ""](
     TrivialRegisterPassable, Writable
 ):
@@ -260,14 +243,6 @@ struct Ratio[N: UInt, D: UInt = 1, suffix: StaticString = ""](
         self,
         other: Ratio,
         out res: Ratio[Self.N * other.N, Self.D * other.D, Self.suffix],
-    ):
-        return type_of(res)()
-
-    @always_inline("builtin")
-    def __or__(
-        self,
-        other: Ratio,
-        out res: Ratio[Self.N | other.N, Self.D | other.D, Self.suffix],
     ):
         return type_of(res)()
 
